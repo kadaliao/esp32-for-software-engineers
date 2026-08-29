@@ -191,6 +191,8 @@ idf.py build
 
 `idf.py` 是多个底层工具的统一入口：
 
+![源码经过配置、编译、链接和分区生成镜像，再烧录到 Flash 并由串口监视](../assets/images/06-build-flash-monitor.png)
+
 ```bash
 idf.py set-target esp32s3        # 选择芯片，通常会重建配置
 idf.py menuconfig                # 打开配置界面
@@ -210,6 +212,10 @@ idf.py fullclean                 # 删除当前构建缓存，慎用但不影响
 原生 USB-Serial/JTAG 把两种能力放在芯片 USB 外设中：一条逻辑通道可作为串口控制台，另一条可被 OpenOCD/JTAG 使用。它省去外置 USB 转串口芯片，但应用错误配置 USB 引脚、进入深睡眠或关闭相关外设时，连接行为可能改变。无法自动进入下载模式时，按住 BOOT，再短按 RESET，随后松开 BOOT，可让芯片进入 ROM 下载模式。
 
 ## 6.6 FreeRTOS：不是“在单片机里跑几个线程”那么简单
+
+![FreeRTOS 任务通过队列、事件组、定时器和互斥锁协作，中断只负责快速递交通知](../assets/images/06-freertos-cooperation.png)
+
+这张图不要理解成所有任务同时占用 CPU。它表达的是职责分离与通信：调度器根据就绪状态和优先级安排运行，阻塞中的任务不消耗忙等时间。
 
 ### 任务
 

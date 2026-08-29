@@ -41,8 +41,8 @@ for entry in \
 done
 
 media_count="$(grep -c '^EPUB/media/' "$inventory")"
-if [ "$media_count" -lt 10 ]; then
-  echo "错误：预期至少 10 个内嵌媒体文件，实际为 ${media_count}。" >&2
+if [ "$media_count" -lt 30 ]; then
+  echo "错误：预期至少 30 个内嵌媒体文件，实际为 ${media_count}。" >&2
   exit 1
 fi
 

@@ -6,6 +6,8 @@
 
 拿到“没有反应”时，先归入以下层次：
 
+![从无响应现象分流到供电、串口、崩溃、网络和音频证据](../assets/images/08-debug-decision-tree.png)
+
 | 层次 | 典型现象 | 第一证据 |
 | --- | --- | --- |
 | 供电与物理连接 | 不亮、反复复位、插模块后失效 | 电源指示、万用表、电流能力、接线检查 |
@@ -85,6 +87,8 @@ void log_reset_reason(void)
 ## 8.5 Guru Meditation 和调用栈
 
 Guru Meditation 是 ESP-IDF 对致命异常的一类报告，不是单一错误。报告中最重要的是异常类别、出错地址、寄存器、出错任务和 backtrace。
+
+![panic 输出中的回溯地址需要与同次构建的 ELF 匹配，才能定位到源码行](../assets/images/08-crash-anatomy.png)
 
 常见异常：
 
