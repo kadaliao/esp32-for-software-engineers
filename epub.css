@@ -1,0 +1,146 @@
+:root {
+  color-scheme: light;
+}
+
+body {
+  margin: 5%;
+  color: #182027;
+  background: #ffffff;
+  font-family: "Noto Serif CJK SC", "Source Han Serif SC", "Songti SC", serif;
+  font-size: 1em;
+  line-height: 1.75;
+  text-align: justify;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  color: #123b4a;
+  font-family: "Noto Sans CJK SC", "Source Han Sans SC", "PingFang SC", sans-serif;
+  font-weight: 700;
+  line-height: 1.35;
+  text-align: left;
+  page-break-after: avoid;
+}
+
+h1 {
+  margin-top: 0;
+  border-bottom: 0.12em solid #30a39b;
+  padding-bottom: 0.35em;
+  font-size: 1.75em;
+}
+
+h2 {
+  margin-top: 1.8em;
+  font-size: 1.38em;
+}
+
+h3 {
+  margin-top: 1.4em;
+  font-size: 1.16em;
+}
+
+p,
+li {
+  orphans: 2;
+  widows: 2;
+}
+
+a {
+  color: #176e83;
+  text-decoration: none;
+}
+
+strong {
+  color: #0f5362;
+}
+
+code {
+  border-radius: 0.18em;
+  padding: 0.08em 0.25em;
+  background: #edf3f3;
+  color: #923f2b;
+  font-family: "SFMono-Regular", "Noto Sans Mono CJK SC", monospace;
+  font-size: 0.9em;
+}
+
+pre {
+  overflow-x: auto;
+  border-left: 0.28em solid #30a39b;
+  padding: 0.8em 1em;
+  background: #f2f6f6;
+  line-height: 1.5;
+  text-align: left;
+  white-space: pre-wrap;
+}
+
+pre code {
+  padding: 0;
+  background: transparent;
+}
+
+blockquote {
+  margin: 1em 0;
+  border-left: 0.3em solid #d59b38;
+  padding: 0.2em 1em;
+  background: #fff8e8;
+  color: #39444a;
+}
+
+table {
+  display: table;
+  width: 100%;
+  margin: 1.2em 0;
+  border-collapse: collapse;
+  font-size: 0.88em;
+  text-align: left;
+}
+
+th,
+td {
+  border: 1px solid #b9c8ca;
+  padding: 0.42em 0.5em;
+  vertical-align: top;
+}
+
+th {
+  background: #dceced;
+  color: #173942;
+}
+
+tr:nth-child(even) td {
+  background: #f6f9f9;
+}
+
+img {
+  display: block;
+  max-width: 100%;
+  max-height: 90vh;
+  margin: 1.25em auto 0.55em;
+  object-fit: contain;
+  page-break-inside: avoid;
+}
+
+figure {
+  margin: 1.4em 0;
+  page-break-inside: avoid;
+}
+
+figcaption {
+  margin-top: 0.4em;
+  color: #57676e;
+  font-size: 0.86em;
+  text-align: center;
+}
+
+ul,
+ol {
+  padding-left: 1.45em;
+}
+
+hr {
+  border: 0;
+  border-top: 1px solid #b9c8ca;
+  margin: 2em 0;
+}

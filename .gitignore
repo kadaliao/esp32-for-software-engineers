@@ -1,0 +1,20 @@
+.DS_Store
+*.swp
+*.swo
+*~
+
+# 本机编辑器与临时构建文件
+.idea/
+.vscode/
+.cache/
+tmp/
+
+# 固件、Flash 备份和凭据不得进入公共仓库
+*.bin
+*.elf
+*.map
+*.uf2
+backups/
+secrets/
+.env
+.env.*

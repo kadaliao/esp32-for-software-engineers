@@ -1,0 +1,23 @@
+---
+title: 写给软件工程师的 ESP32 学习指南
+subtitle: 从电压、总线和 ESP-IDF 到嘉立创实战派与小智 AI
+author:
+  - ESP32 Playground Contributors
+language: zh-CN
+date: 2026-08-29
+rights: Creative Commons Attribution-ShareAlike 4.0 International
+publisher: ESP32 Playground
+description: |
+  一份面向软件工程师的 ESP32 系统学习指南。以 ESP32-S3、嘉立创实战派开发板和
+  小智 AI 开源设备端为主线，用软件系统类比解释电气、总线、实时任务、音频、显示、
+  摄像头、网络协议、OTA 与端到端语音链路，并配套可验证的递进项目。
+subject:
+  - ESP32
+  - ESP32-S3
+  - ESP-IDF
+  - Embedded Systems
+  - Xiaozhi AI
+  - 嵌入式开发
+identifier: esp32-for-software-engineers-2026
+toc-title: 目录
+...
