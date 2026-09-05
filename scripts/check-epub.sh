@@ -1,61 +1,23 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-EPUB="${1:-dist/esp32-for-software-engineers.epub}"
-inventory="$(mktemp)"
-listing="$(mktemp)"
-trap 'rm -f "$inventory" "$listing"' EXIT
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+EPUB="${1:-$ROOT_DIR/dist/esp32-for-software-engineers.epub}"
+python3 "$ROOT_DIR/scripts/check-book.py" "$EPUB" --sources "$ROOT_DIR"
 
-for tool in unzip zipinfo; do
-  if ! command -v "$tool" >/dev/null 2>&1; then
-    echo "错误：检查 EPUB 需要 ${tool}。" >&2
+if [ "${2:-}" = "--strict" ]; then
+  if [ -z "${EPUBCHECK_JAR:-}" ] || [ ! -f "$EPUBCHECK_JAR" ]; then
+    echo "错误：严格检查必须设置 EPUBCHECK_JAR，指向官方 W3C EPUBCheck 5.3.0 的 epubcheck.jar。" >&2
+    echo "下载：https://github.com/w3c/epubcheck/releases/tag/v5.3.0（解压后保留 lib 目录）" >&2
     exit 1
   fi
-done
-
-unzip -tq "$EPUB" >/dev/null
-zipinfo -1 "$EPUB" > "$inventory"
-unzip -lv "$EPUB" > "$listing"
-
-first_entry="$(sed -n '1p' "$inventory")"
-if [ "$first_entry" != "mimetype" ]; then
-  echo "错误：EPUB 的第一个条目不是 mimetype。" >&2
-  exit 1
-fi
-
-if ! sed -n '4p' "$listing" | grep -Eq 'Stored +20 +0% .* mimetype$'; then
-  echo "错误：mimetype 条目没有按 EPUB 要求以非压缩方式存储。" >&2
-  exit 1
-fi
-
-for entry in \
-  META-INF/container.xml \
-  EPUB/content.opf \
-  EPUB/nav.xhtml \
-  EPUB/toc.ncx \
-  EPUB/text/cover.xhtml; do
-  if ! grep -qx "$entry" "$inventory"; then
-    echo "错误：EPUB 缺少 ${entry}。" >&2
+  JAVA="${EPUBCHECK_JAVA:-java}"
+  version="$("$JAVA" -jar "$EPUBCHECK_JAR" --version 2>&1)"
+  if ! [[ "$version" =~ ^EPUBCheck[[:space:]]v?5\.3\.0([[:space:]]|$) ]]; then
+    echo "错误：需要官方 EPUBCheck 5.3.0；实际为：$version" >&2
     exit 1
   fi
-done
-
-media_count="$(grep -c '^EPUB/media/' "$inventory")"
-if [ "$media_count" -lt 30 ]; then
-  echo "错误：预期至少 30 个内嵌媒体文件，实际为 ${media_count}。" >&2
-  exit 1
-fi
-
-if command -v xmllint >/dev/null 2>&1; then
-  for entry in META-INF/container.xml EPUB/content.opf EPUB/nav.xhtml EPUB/toc.ncx; do
-    unzip -p "$EPUB" "$entry" | xmllint --noout -
-  done
-fi
-
-if command -v epubcheck >/dev/null 2>&1; then
-  epubcheck "$EPUB"
+  "$JAVA" -jar "$EPUBCHECK_JAR" "$EPUB" --failonwarnings
 else
-  echo "提示：未安装 epubcheck，已完成 ZIP、清单、媒体和 XML 检查。"
+  echo "以上为离线结构与内容检查，不等同于 EPUB 标准或阅读器验收；发布请运行 make check-strict。"
 fi
-
-echo "EPUB 检查通过：${EPUB}（媒体文件 ${media_count} 个）"

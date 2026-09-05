@@ -1,0 +1,10 @@
+/* 浏览器阅读版的宽度约束；EPUB 继续由阅读器负责分页。 */
+html { box-sizing: border-box; scroll-behavior: smooth; }
+*, *::before, *::after { box-sizing: inherit; }
+body { width: 100%; max-width: 52em; margin: 2em auto; padding: 0 1.2em; overflow-wrap: anywhere; }
+img { height: auto; }
+table { display: block; max-width: 100%; overflow-x: auto; }
+#TOC { max-height: 50vh; overflow: auto; margin: 1.5em 0; border: 1px solid #b9c8ca; padding: 1em 1.4em; background: #f6f9f9; }
+@media (max-width: 640px) {
+  body { padding: 0 0.8em; }
+}

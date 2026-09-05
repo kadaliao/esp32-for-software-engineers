@@ -1,0 +1,20 @@
+menu "学习实验：先核对原理图"
+
+config LAB_WIRING_CONFIRMED
+    bool "已核对本板原理图、引脚占用、供电和接线"
+    default n
+    help
+        只有完成人工检查后才能启用。芯片支持某 GPIO 不代表板卡上空闲。
+
+config LAB_COMPILE_ONLY
+    bool "仅检查编译：启动后拒绝执行外设实验"
+    default n
+    help
+        自动构建专用。此模式的引脚是编译占位符，不是推荐接线。
+
+config LAB_ADC_CHANNEL
+    int "ADC1 通道（不是 GPIO 编号）（-1 表示未配置）"
+    range -1 9
+    default -1
+
+endmenu

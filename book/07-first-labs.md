@@ -2,6 +2,10 @@
 
 这一组实验按 GPIO 输出、按键输入、PWM、ADC、I2C、SPI 递进。重点不是抄代码，而是建立“物理连接—外设配置—驱动调用—可观测结果”的完整链路。
 
+本版为六个实验补齐了独立工程，目录是 `examples/01-gpio-led` 到 `examples/06-spi-loopback`；另外提供 `examples/00-hello` 作为无需接线的起点。每个工程包含 CMake、Kconfig、默认配置和完整源码，不必把零散片段拼进小智固件。
+
+阅读时先看本章解释，再打开对应工程。正文代码用于突出关键机制；**可构建文件以仓库 `examples/` 为准**。本版对七个工程进行电脑端编译验证，接线、烧录和外设行为仍需读者按实际板卡验收，不能把“编译通过”当作“实机通过”。
+
 ## 7.1 实验前的安全规则
 
 ### 电压、电流和地
@@ -14,7 +18,7 @@ GPIO 能提供的电流有限。LED 必须串联限流电阻，电机、继电�
 
 ### 面包板和万用表
 
-面包板内部不是所有孔都相通。通常同一编号的五孔纵列相通，两侧电源轨横向相通，但有些电源轨中间断开。断电后把万用表拨到通断档，可以确认孔之间是否相连。
+面包板内部不是所有孔都相通。以第 3 章图中的坐标为例，同一编号的 A～E 五孔是一组、F～J 五孔是另一组，中间沟槽隔开两组；不要仅凭“横向/纵向”猜连通性。两侧电源轨也可能中间断开。断电后把万用表拨到通断档，可以确认孔之间是否相连。
 
 测电压时万用表与被测点**并联**：黑表笔接 GND，红表笔接信号点；不要把电流档直接跨接电源，这相当于短路。改线、换档位前先断电。
 
@@ -22,9 +26,71 @@ GPIO 能提供的电流有限。LED 必须串联限流电阻，电机、继电�
 
 立创实战派不是裸芯片最小板。它的 LCD、摄像头、音频 codec、触摸、USB、Flash 和 PSRAM 已占用许多引脚。后文使用 `CONFIG_LAB_*_GPIO` 表示“由你在 Kconfig 中选择、并经原理图确认的可用引脚”，不宣称某个数字在所有板卡上安全。
 
-板载 RGB LED 在小智 `lichuang-dev` 配置中标记为 GPIO 48，BOOT 键为 GPIO 0；但 GPIO 0 同时与启动模式有关。基础实验最好使用独立 LED、按键和安全的扩展排针，避免影响现有小智固件。修改前保留可恢复固件，实验工程与产品工程分开。
+小智 `lichuang-dev` 配置出现 GPIO 48 的 LED 宏，但宏本身不能证明器件类型或当前固件正在驱动它，见第 9 章的证据边界。BOOT 键为 GPIO 0，同时与启动模式有关。基础实验最好使用独立 LED、按键和经核对的扩展排针。修改前保留可恢复固件，实验工程与产品工程分开。
 
-第 6 章给出了本章全部 `CONFIG_LAB_*` 的 Kconfig 定义，默认均为 `-1`。开始实验前建立一张“用途、开发板排针名、芯片 GPIO/ADC channel、原理图网络名、是否被板载外设占用”的表，再执行 `idf.py menuconfig`。不要为了让示例通过编译而随便填一个数字。
+第 6 章说明了 `CONFIG_LAB_*` 的含义，完整工程各自附带所需 Kconfig，引脚与 ADC channel 默认均为 `-1`。开始实验前建立一张“用途、开发板排针名、芯片 GPIO/ADC channel、原理图网络名、是否被板载外设占用”的表，再执行 `idf.py menuconfig`。除了填入确认过的数字，还要启用 `LAB_WIRING_CONFIRMED`；否则源码拒绝编译。这个确认项不会自动检查电路，不要为了通过编译而随便填值。
+
+在已安装并加载 ESP-IDF 6.0.2 的终端中，可以先单独检查工程：
+
+```bash
+cd examples/00-hello
+idf.py set-target esp32s3
+idf.py build
+```
+
+回到仓库根目录运行 `bash examples/build-all.sh`，可在独立临时目录批量检查全部工程。脚本使用 `LAB_COMPILE_ONLY` 和占位数字，生成的外设程序启动后会在初始化前返回；占位配置**不是推荐接线**。实际实验要在自己的工程配置中重新核对引脚、关闭仅编译模式、完成固件备份，再执行第 6 章的烧录步骤。
+
+### 第一次烧录前：留下经过校验的退路
+
+下面是 **esptool 5.x 的操作范例**，适用于你有权操作、未启用 Flash 加密或 Secure Boot 的普通 ESP32-S3 学习板；本书本次审校仅检查了命令文档，没有在你的板上执行这些命令。若不确定安全特性、读取被禁止或芯片型号不符，先停止并查厂家恢复流程，不要加 `--force`，更不要尝试修改 eFuse。
+
+先退出串口监视器和其他占用串口的软件，断开实验接线，只保留稳定 USB 供电与数据连接。按板卡说明进入下载模式；串口名称应从自己的电脑确认，macOS 常见 `/dev/cu.*`、Linux 常见 `/dev/ttyACM*`、Windows 为 `COM*`。下面的 `PORT` 是占位符，不要原样使用。
+
+```bash
+PORT="替换成实际串口"
+esptool version
+esptool --chip esp32s3 --port "$PORT" chip-id
+esptool --chip esp32s3 --port "$PORT" flash-id
+esptool --chip esp32s3 --port "$PORT" get-security-info
+```
+
+记录芯片、Flash 容量和安全状态。**16 MiB 只是本书主线板的示例，不是 ESP32-S3 的统一容量**；只有 `flash-id` 与厂家资料都确认 16 MiB 时，下面的 `16777216` 才适用。其他容量必须换成实测字节数（1 MiB = 1,048,576 bytes）。在仓库外的私人目录运行下面的 macOS/Linux 命令，新建一个不会覆盖旧备份的子目录：
+
+```bash
+backup_dir="$(mktemp -d ./esp32-flash-backup.XXXXXX)"
+flash_bytes=16777216  # 仅用于已确认的 16 MiB 板
+esptool --chip esp32s3 --port "$PORT" --baud 115200 \
+  --after no-reset read-flash 0 "$flash_bytes" "$backup_dir/flash.bin"
+esptool --chip esp32s3 --port "$PORT" --baud 115200 \
+  --before no-reset --after no-reset \
+  read-flash 0 "$flash_bytes" "$backup_dir/flash-second-read.bin"
+wc -c "$backup_dir/flash.bin" "$backup_dir/flash-second-read.bin"
+cmp "$backup_dir/flash.bin" "$backup_dir/flash-second-read.bin"
+(cd "$backup_dir" && shasum -a 256 flash.bin > SHA256SUMS && shasum -a 256 -c SHA256SUMS)
+```
+
+两次读取之间不要复位、断电或运行应用；否则 NVS、日志等可写分区可能变化，无法直接比较。`--after no-reset` 用来留在下载环境，第二条的 `--before no-reset` 避免重新复位。若工具报告连接失败，先解决问题并重新做完整双读，不要把半截文件当备份。Linux 没有 `shasum` 时可用 `sha256sum flash.bin > SHA256SUMS`、`sha256sum -c SHA256SUMS`；Windows 可用 PowerShell `Get-FileHash -Algorithm SHA256` 与文件长度检查，双读原则相同。
+
+验收必须同时满足：两份文件都恰好等于识别出的 Flash 字节数，`cmp` 退出码为 0，哈希校验为 `OK`，文件可从私人备份位置重新打开。双读一致证明读取稳定，哈希用于发现日后文件损坏；它们都不能保证厂家固件本来就健康，也不等于已做恢复演练。完整 Flash 可能包含 Wi-Fi 密码、设备身份和令牌，不要提交到本书或其他公开仓库。
+
+**恢复是有意覆盖，不是验证命令。** 仅当你确实要回退到备份状态、确认是同一块板且安全特性/eFuse 未改变时，才可将校验通过的整片备份从地址 `0` 写回；这会覆盖实验之后的固件和配置。保留原厂恢复包和板卡下载模式说明。普通未加密 ESP32-S3 的范例是：
+
+```bash
+# 这是恢复操作：人工核对目标串口和板卡后，才执行整个子 shell
+(
+  set -e  # 文件校验、写入或比对任一步失败就停止
+  (cd "$backup_dir" && shasum -a 256 -c SHA256SUMS)
+  esptool --chip esp32s3 --port "$PORT" --baud 115200 \
+    --after no-reset write-flash --flash-mode keep --flash-freq keep --flash-size keep \
+    0 "$backup_dir/flash.bin"
+  esptool --chip esp32s3 --port "$PORT" --baud 115200 \
+    --before no-reset --after no-reset verify-flash 0 "$backup_dir/flash.bin"
+)
+```
+
+不要先 `erase-flash`；正常写入会擦除需要写的扇区，不需要额外整片擦除。`keep` 保留镜像头中的 Flash 参数，避免为恢复随意改参数。写后比对成功，再按厂家说明复位并检查启动、原有显示/音频与联网功能。Flash 备份不包含 eFuse 的可逆副本，无法撤销烧断的 eFuse，也不是跨板克隆身份的工具。如果要在恢复前保留实验数据，应另做一份新的、独立命名的备份。
+
+只在电脑运行 `idf.py build` 不需要先写板。没有确认退路时，先学习源码、编译和现有系统观察即可。
 
 ### 通用实验闭环
 
@@ -57,8 +123,12 @@ GPIO 是 General Purpose Input/Output。输出模式下，软件控制引脚接�
 
 ### 代码
 
+完整工程：`examples/01-gpio-led/`。这里用的是普通两脚 LED；若手头器件是可寻址 RGB LED，则需按其数据手册发送专用时序，不能直接套用本例高低电平控制。
+
 ```c
 #include "driver/gpio.h"
+#include <stdbool.h>
+#include "esp_err.h"
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -102,6 +172,8 @@ void app_main(void)
 
 ## 7.3 实验二：按键、中断和消抖
 
+![每次发现边沿或电平变化就重新计时，持续稳定后才确认按下或释放；中断次数不等于点击次数](../assets/images/07-button-debounce.png)
+
 按键按下时金属触点会在几毫秒内多次接触和断开，软件看到的可能不是一次干净跳变，而是 `101010...`。这叫机械抖动。
 
 一种接线是使用内部上拉：
@@ -116,63 +188,53 @@ GPIO -------- 按键 -------- GND
 
 未按下读到 1，按下读到 0，这叫**低电平有效**。内部上拉阻值容差较大，适合按键，不适合要求精确偏置的模拟电路。
 
-中断像操作系统里的硬件事件回调，但限制更严格。ISR 只记录时间和投递队列，任务完成消抖和业务逻辑。下面这段专门展示 ISR 与任务之间的机制，**不是独立的完整 `main.c`**；你还需要用 `CONFIG_LAB_BUTTON_GPIO` 配置输入、上拉和中断，并在启用中断前创建队列与任务：
+完整工程：`examples/02-button/`。中断像操作系统里的硬件事件回调，但限制更严格。本实验的 ISR 只通知任务“有边沿发生”，任务重读实际电平并做消抖。下面是核心逻辑片段；输入、上拉、ISR 注册和头文件都在完整工程中：
 
 ```c
-#include "driver/gpio.h"
-#include "esp_timer.h"
-#include "freertos/FreeRTOS.h"
-#include "freertos/queue.h"
-#include "freertos/task.h"
+static TaskHandle_t button_task_handle;
 
-typedef struct {
-    int level;
-    int64_t at_us;
-} edge_event_t;
-
-static QueueHandle_t edge_queue;
-
-static void IRAM_ATTR button_isr(void *arg)
+static void button_isr(void *arg)
 {
-    gpio_num_t pin = (gpio_num_t)(intptr_t)arg;
-    edge_event_t event = {
-        .level = gpio_get_level(pin),
-        .at_us = esp_timer_get_time(),
-    };
     BaseType_t wake = pdFALSE;
-    xQueueSendFromISR(edge_queue, &event, &wake);
-    if (wake) {
-        portYIELD_FROM_ISR();
-    }
+    vTaskNotifyGiveFromISR(button_task_handle, &wake);
+    if (wake) portYIELD_FROM_ISR();
 }
 
-static void button_task(void *arg)
-{
-    edge_event_t event;
-    int64_t last_accepted_us = 0;
-    while (xQueueReceive(edge_queue, &event, portMAX_DELAY)) {
-        if (event.at_us - last_accepted_us < 30000) {
-            continue; // 30 ms 消抖窗口
-        }
-        last_accepted_us = event.at_us;
-        printf("button %s\n", event.level == 0 ? "pressed" : "released");
+// 在输入与中断初始化之后，由任务执行：
+int candidate = gpio_get_level(pin);
+int stable = candidate;
+int64_t changed_at = esp_timer_get_time();
+const TickType_t poll_ticks = pdMS_TO_TICKS(5) > 0 ? pdMS_TO_TICKS(5) : 1;
+while (true) {
+    uint32_t edges = ulTaskNotifyTake(pdTRUE, poll_ticks);
+    int raw = gpio_get_level(pin);
+    int64_t now = esp_timer_get_time();
+    if (edges > 0 || raw != candidate) {
+        candidate = raw;
+        changed_at = now;
+    } else if (candidate != stable && now - changed_at >= 30000) {
+        stable = candidate;
+        ESP_LOGI("button", "stable=%s", stable == 0 ? "pressed" : "released");
     }
 }
 ```
 
-初始化时先以 `#if CONFIG_LAB_BUTTON_GPIO < 0` 拒绝未配置状态，再用 `GPIO_IS_VALID_GPIO()` 验证编号；随后把按键设为 `GPIO_MODE_INPUT`、启用上拉、选择 `GPIO_INTR_ANYEDGE`，安装一次 `gpio_install_isr_service(0)`，再用 `gpio_isr_handler_add(CONFIG_LAB_BUTTON_GPIO, button_isr, (void *)(intptr_t)CONFIG_LAB_BUTTON_GPIO)` 注册处理函数。队列要在启用中断前创建。
+“接受第一条边沿、忽略其后 30 ms”只是节流，不保证最终状态正确：释放边沿可能恰好落在忽略窗口里，软件便一直认为按键按住。本例每次看到新边沿或新电平都会重新计时；直到电平至少 30 ms 未再变化才报告稳定状态。短于消抖窗口的脉冲按设计不算点击，任务通知次数也不等于点击次数。
 
-这个时间窗算法便于学习，但产品中还需定义语义：一次点击应在按下还是释放时确认？长按多久成立？双击窗口多大？建议把“原始边沿”“稳定按键状态”“点击/长按事件”分成三层，不要让业务代码处理抖动。
+完整工程先禁用输入中断，设置当前任务句柄、安装 `gpio_install_isr_service(0)` 并注册处理函数，最后启用双边沿中断，避免通知一个尚未就绪的任务。这里没有使用 `ESP_INTR_FLAG_IRAM`，也不把仅加 `IRAM_ATTR` 误说成整条 ISR 调用链都能在 Flash cache 关闭时执行。
+
+产品中还需定义语义：点击在按下还是释放时确认？长按多久成立？双击窗口多大？把“原始边沿”“稳定按键状态”“点击/长按事件”分成三层，业务代码就无需直接处理抖动。
 
 ## 7.4 实验三：用 PWM 调光
 
 数字 GPIO 只有高和低。PWM 通过快速开关制造平均能量：一个周期内高电平所占比例叫占空比。25% 占空比表示四分之一时间为高。LED 和人眼会把足够快的闪烁感知为较暗的常亮。
 
-ESP-IDF 用 LEDC 外设产生 PWM。频率与占空比分辨率互相制约：固定时钟下，更高频率通常意味着可用计数位数更少。LED 调光可先选 5 kHz 和 13 bit。
+完整工程：`examples/03-pwm/`。ESP-IDF 用 LEDC 外设产生 PWM。频率与占空比分辨率互相制约：固定时钟下，更高频率通常意味着可用计数位数更少。LED 调光先选 5 kHz 和 10 bit，计数周期是 1024，最大占空比参数使用 1023。
 
 ```c
 #include "driver/gpio.h"
 #include "driver/ledc.h"
+#include "esp_err.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "sdkconfig.h"
@@ -186,7 +248,7 @@ void app_main(void)
                         ? ESP_OK : ESP_ERR_INVALID_ARG);
     ledc_timer_config_t timer = {
         .speed_mode = LEDC_LOW_SPEED_MODE,
-        .duty_resolution = LEDC_TIMER_13_BIT,
+        .duty_resolution = LEDC_TIMER_10_BIT,
         .timer_num = LEDC_TIMER_0,
         .freq_hz = 5000,
         .clk_cfg = LEDC_AUTO_CLK,
@@ -205,7 +267,7 @@ void app_main(void)
     ESP_ERROR_CHECK(ledc_channel_config(&channel));
 
     while (true) {
-        for (uint32_t duty = 0; duty < 8192; duty += 64) {
+        for (uint32_t duty = 0; duty < 1024; duty += 16) {
             ESP_ERROR_CHECK(ledc_set_duty(LEDC_LOW_SPEED_MODE,
                                           LEDC_CHANNEL_0, duty));
             ESP_ERROR_CHECK(ledc_update_duty(LEDC_LOW_SPEED_MODE,
@@ -216,18 +278,23 @@ void app_main(void)
 }
 ```
 
-依赖为 `esp_driver_ledc`。逻辑分析仪会看到频率固定、脉冲宽度逐渐增加。万用表可能显示近似平均电压，但这不等于 GPIO 真正输出了连续模拟电压。若要驱动无源蜂鸣器，可改变频率产生音调；若要控制舵机，需按舵机数据手册设置周期与脉宽，且单独供电并共地。
+依赖为 `esp_driver_ledc` 和本例用于验证引脚的 `esp_driver_gpio`。上面片段连续渐亮后回到零；完整工程先每秒切换一档，便于观察 0%、25%、50%、75% 和接近 100% 的波形，再由你改成平滑渐变。逻辑分析仪会看到频率固定、脉冲宽度变化。万用表可能显示近似平均电压，但这不等于 GPIO 真正输出了连续模拟电压。若要驱动无源蜂鸣器，可改变频率产生音调；若要控制舵机，需按舵机数据手册设置周期与脉宽，且单独供电并共地。
 
 ## 7.5 实验四：ADC 读取模拟电压
 
+![ADC 的原始码经校准换算为近似电压，但分辨率不等于准确度，饱和信号无法靠校准恢复](../assets/images/07-adc-calibration.png)
+
 ADC 把连续电压映射为数字码。位数只是理论量化级数，不等于同等精度；参考电压偏差、衰减、噪声、输入阻抗和非线性都会影响结果。
 
-最安全的输入是 10 kΩ 电位器：两端接 3.3 V 与 GND，中间滑臂接一个经原理图确认支持 ADC 的 GPIO。绝对不要让 ADC 输入超过芯片允许范围。
+完整工程：`examples/04-adc/`。可用 10 kΩ 电位器生成可调电压，但需要区分“不会超过供电电压”和“处于有效测量范围”：ESP32-S3 在 12 dB 衰减档的量程约到 3.1 V，不能把 3.3 V 端点当作线性有效读数。
+
+入门接法是 `3.3 V → 2.2 kΩ 电阻 → 10 kΩ 电位器 → GND`，电位器滑臂接经原理图确认的 ADC 引脚。忽略负载时，上限约为 `3.3 × 10 / (2.2 + 10) = 2.70 V`。先给分压电路供电、但暂不连接 ADC，用万用表核实真实范围；确认后断电连接 ADC，再上电采样。输入阻抗、器件容差仍会影响精度。绝对不要让 ADC 输入超过芯片允许范围。
 
 ESP-IDF 6.0 推荐使用 oneshot 驱动做低速单次采样，并在支持时配合校准驱动把原始码转换成近似毫伏：
 
 ```c
 #include "esp_adc/adc_oneshot.h"
+#include "esp_err.h"
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -265,11 +332,15 @@ void app_main(void)
 }
 ```
 
-这里配置的是 ADC **channel**，不是随意填 GPIO 号；必须查 ESP32-S3 的 GPIO—ADC 通道映射。组件依赖包括 `esp_adc`。连续波形、高采样率需要 continuous 驱动和 DMA，不应把 oneshot 放进无延时死循环冒充示波器。
+这里配置的是 ADC **channel**，不是随意填 GPIO 号；必须查 ESP32-S3 的 GPIO—ADC 通道映射。完整工程用 `adc_oneshot_channel_to_io()` 打印所选通道对应的 GPIO，并记录原始值的均值、最小值和最大值。组件依赖包括 `esp_adc`。连续波形、高采样率需要 continuous 驱动和 DMA，不应把 oneshot 放进无延时死循环冒充示波器。
+
+上面的片段只显示原始码。完整工程还创建 `adc_cali_create_scheme_curve_fitting()` 校准句柄，再用 `adc_cali_raw_to_voltage()` 转为近似毫伏；若芯片校准支持不可用，会明确报告只输出 raw。不要直接用 `raw / 4095 × 3300` 冒充校准，校准也不意味着万用表级精度。
 
 实验步骤：先用万用表测滑臂真实电压，再记录 ADC 原始值；逐步旋转电位器，画出电压—原始码曲线。32 次平均会降低随机噪声，却修复不了接线错误、超量程和系统性非线性。
 
-## 7.6 实验五：I2C 扫描和读传感器
+## 7.6 实验五：I2C 扫描与传感器识别的边界
+
+完整工程：`examples/05-i2c-scan/`。本实验实现地址扫描；芯片 ID 和测量寄存器的读取要按你选定传感器的数据手册追加，不提供一个声称适配所有传感器的寄存器地址。
 
 I2C 是两根信号线的共享总线：SCL 是时钟，SDA 是数据。两根线通常是开漏输出，设备只能主动拉低，释放后的高电平由上拉电阻产生。这让多个设备可以共享总线，也解释了为什么缺少上拉时波形上升缓慢或一直异常。
 
@@ -281,13 +352,21 @@ ESP-IDF 6.0 的新 master API：
 
 ```c
 #include "driver/i2c_master.h"
+#include "driver/gpio.h"
+#include "esp_err.h"
 #include "esp_log.h"
+#include "sdkconfig.h"
 
 void app_main(void)
 {
 #if CONFIG_LAB_I2C_SDA_GPIO < 0 || CONFIG_LAB_I2C_SCL_GPIO < 0
 #error "Configure schematic-verified external I2C pins first"
 #endif
+    ESP_ERROR_CHECK(
+        GPIO_IS_VALID_OUTPUT_GPIO(CONFIG_LAB_I2C_SDA_GPIO) &&
+        GPIO_IS_VALID_OUTPUT_GPIO(CONFIG_LAB_I2C_SCL_GPIO) &&
+        CONFIG_LAB_I2C_SDA_GPIO != CONFIG_LAB_I2C_SCL_GPIO
+            ? ESP_OK : ESP_ERR_INVALID_ARG);
     i2c_master_bus_handle_t bus;
     i2c_master_bus_config_t bus_cfg = {
         .i2c_port = I2C_NUM_0,
@@ -295,7 +374,7 @@ void app_main(void)
         .scl_io_num = CONFIG_LAB_I2C_SCL_GPIO,
         .clk_source = I2C_CLK_SRC_DEFAULT,
         .glitch_ignore_cnt = 7,
-        .flags.enable_internal_pullup = true,
+        .flags.enable_internal_pullup = false, // 使用已核对的外部上拉
     };
     ESP_ERROR_CHECK(i2c_new_master_bus(&bus_cfg, &bus));
 
@@ -303,15 +382,19 @@ void app_main(void)
         esp_err_t err = i2c_master_probe(bus, address, 50);
         if (err == ESP_OK) {
             ESP_LOGI("i2c", "found 7-bit address 0x%02X", address);
-        } else if (err != ESP_ERR_TIMEOUT && err != ESP_ERR_NOT_FOUND) {
-            ESP_LOGW("i2c", "probe 0x%02X: %s",
+        } else if (err != ESP_ERR_NOT_FOUND) {
+            ESP_LOGE("i2c", "scan stopped at 0x%02X: %s",
                      address, esp_err_to_name(err));
+            break;
         }
     }
+    ESP_ERROR_CHECK(i2c_del_master_bus(bus));
 }
 ```
 
-内部上拉通常较弱，只适合短线、低速验证；可靠硬件应按总线电容和速率设计外部上拉。扫描只能说明某地址做出了 ACK，不能证明芯片型号、寄存器内容和数据单位都正确。下一步应按传感器数据手册读取 WHO_AM_I/芯片 ID，再读取数据寄存器，并明确字节序、补码、量程和换算系数。
+内部上拉通常较弱，完整工程要求模块已有合适上拉，或按总线电容和速率设计外部上拉到 3.3 V。`ESP_ERR_NOT_FOUND` 表示该地址没有 ACK；`ESP_ERR_TIMEOUT` 则提示超时，常需检查总线电平、上拉和接线，不能静默当作“无设备”跳过。扫描首次只接一个已知模块，不要把地址探测当作对任何未知设备都完全无副作用的操作。
+
+扫描只能说明某地址做出了 ACK，不能证明芯片型号、寄存器内容和数据单位都正确。下一步应按传感器数据手册读取 WHO_AM_I/芯片 ID（如果该芯片提供），再读取数据寄存器，并明确字节序、补码、量程和换算系数。
 
 若扫描不到设备，按顺序检查：共地与供电、SDA/SCL 是否接反、7/8 位地址混淆、上拉、引脚复用、总线是否被某设备拉死。逻辑分析仪可直接显示 START、地址、读写位、ACK/NACK 和 STOP，是理解 I2C 的最佳工具之一。
 
@@ -319,7 +402,7 @@ void app_main(void)
 
 SPI 常见四根信号线：SCLK 时钟、MOSI 主机发出、MISO 主机接收、CS 片选。它没有统一地址机制，每个设备通常有独立 CS。SPI mode 由 CPOL/CPHA 决定采样边沿；模式错误时可能读到稳定但错误的数据。
 
-初学时可做物理回环：选择安全引脚，把 MOSI 与 MISO 用跳线相连，发送已知字节并核对接收。下面是一段完整的总线与事务骨架；它依赖第 6 章定义的四个 SPI 配置项，任一项未配置都会在编译期失败：
+完整工程：`examples/06-spi-loopback/`。初学时可做物理回环：选择安全引脚，把 MOSI 与 MISO 用跳线相连，发送已知字节并核对接收。SCLK 与 CS 可以接逻辑分析仪观察，不接 GND 或其他输出。下面是总线与事务骨架；四个 SPI 配置项必须是互不相同的 GPIO，任一项未配置都会在编译期失败：
 
 ```c
 #include "driver/gpio.h"
@@ -349,7 +432,7 @@ void app_main(void)
         .quadhd_io_num = -1,
         .max_transfer_sz = 64,
     };
-    ESP_ERROR_CHECK(spi_bus_initialize(SPI2_HOST, &bus_cfg, SPI_DMA_CH_AUTO));
+    ESP_ERROR_CHECK(spi_bus_initialize(SPI2_HOST, &bus_cfg, SPI_DMA_DISABLED));
 
     spi_device_interface_config_t dev_cfg = {
         .clock_speed_hz = 1 * 1000 * 1000,
@@ -376,7 +459,7 @@ void app_main(void)
 }
 ```
 
-使用 DMA 时，缓冲区需满足 DMA 能力、对齐和生命周期要求。事务未结束前不能释放或改写缓冲区。高频 SPI 的跳线过长、没有良好地回流路径时会出现过冲、串扰和采样错误；先从 1 MHz 开始，确认协议正确后再提速。
+这个 4 字节实验关闭 DMA，让读者先理解事务本身。完整工程还检查四个 GPIO 是否重复，并输出接收字节、比较结果，最后释放总线。以后处理大缓冲区、启用 DMA 时，再检查 DMA 能力、对齐和生命周期；事务未结束前不能释放或改写缓冲区。高频 SPI 的跳线过长、没有良好地回流路径时会出现过冲、串扰和采样错误；先从 1 MHz 开始，确认协议正确后再提速。
 
 逻辑分析仪验证四件事：CS 是否只在一帧期间有效、时钟频率、mode 的采样边沿、发送字节是否符合预期。若回环成功而真实外设失败，重点转向 CS、mode、命令格式、上电时序和电气电平。
 
@@ -398,7 +481,7 @@ ADC 采样任务 --亮度消息--> 控制任务 --占空比--> LEDC
 4. “手动模式”用电位器控制亮度；“呼吸模式”由定时 tick 更新曲线。
 5. 每 5 秒打印一次堆余量和各任务栈高水位，而不是每个采样都刷屏。
 
-这个实验训练的是架构而不只是外设：把采样、事件解释、状态所有权和执行器输出分开。若拔掉电位器，系统应记录 ADC 异常但继续响应按键；若队列满，应有计数器反映丢失，而不是悄悄卡死。
+这是开放练习题，仓库交付的六个独立实验是它的组成材料，没有把未完成的集成代码标成成品。它训练的是架构：把采样、事件解释、状态所有权和执行器输出分开。先断电移除电位器再上电时，ADC 通常仍会成功返回悬空读数，不能期待驱动自动报告“设备拔出”。想可靠识别断线，需要设计偏置/检测电路及合理的输入范围；软件可以拒绝不合理值并保留按键响应。若队列满，应有计数器反映丢失，而不是悄悄卡死。
 
 ## 7.9 如何读原理图并把它变成接线计划
 
@@ -429,8 +512,8 @@ ADC 采样任务 --亮度消息--> 控制任务 --占空比--> LEDC
 - 按键：单击一百次无明显重复或丢失；长按不会被误判成大量点击；按住开机时不破坏下载模式。
 - PWM：逻辑分析仪测得频率误差在预期范围；0%、50%、接近 100% 占空比波形符合设置；调光过程不阻塞其他任务。
 - ADC：至少记录五个万用表电压点与对应原始值；输入固定时给出均值和波动范围；断开输入后能解释悬空读数。
-- I2C：扫描地址与数据手册一致；能读取芯片 ID；拔掉模块后返回明确错误且系统不崩溃。
-- SPI：回环数据逐字节一致；逻辑分析仪确认 CS、mode、频率；故意切错 mode 后能观察并解释失败。
+- I2C：基础验收为扫描地址与模块资料一致、超时和 NACK 能区分；进阶时按具体芯片手册读取 ID/数据寄存器。断电移除模块再上电，应报告找不到设备或明确错误。
+- SPI：回环数据逐字节一致；逻辑分析仪确认 CS、mode、频率。断电后移除 MOSI-MISO 跳线再上电，可观察失配。纯回环没有独立从设备，改 mode 可能依旧通过，不能用它验证真实从设备的模式兼容性。
 
 ### 从“能跑”进阶到“可恢复”
 

@@ -8,6 +8,12 @@
 .vscode/
 .cache/
 tmp/
+__pycache__/
+*.pyc
+
+# HTML 是内嵌所有图片的大文件，随 GitHub Release 发布，可由 make html 重建
+dist/*.html
+dist/SHA256SUMS
 
 # 固件、Flash 备份和凭据不得进入公共仓库
 *.bin
@@ -15,6 +21,7 @@ tmp/
 *.map
 *.uf2
 backups/
+esp32-flash-backup.*/
 secrets/
 .env
 .env.*

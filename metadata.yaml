@@ -4,7 +4,7 @@ subtitle: 从电压、总线和 ESP-IDF 到嘉立创实战派与小智 AI
 author:
   - ESP32 Playground Contributors
 language: zh-CN
-date: 2026-08-29
+date: 2026-09-05
 rights: Creative Commons Attribution-ShareAlike 4.0 International
 publisher: ESP32 Playground
 description: |
@@ -18,6 +18,7 @@ subject:
   - Embedded Systems
   - Xiaozhi AI
   - 嵌入式开发
-identifier: esp32-for-software-engineers-2026
+identifier: esp32-for-software-engineers-2026-v1.1.0
+edition: v1.1.0
 toc-title: 目录
 ...

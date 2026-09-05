@@ -1,0 +1,46 @@
+name: Build and validate books
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  books:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Install fixed publication tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fL --retry 3 https://github.com/jgm/pandoc/releases/download/3.7.0.2/pandoc-3.7.0.2-linux-amd64.tar.gz -o "$RUNNER_TEMP/pandoc.tar.gz"
+          echo "8f8f67fdd540b6519326b0ac49d5c55c5d5d15e43920e80a086e02c8aff83268  $RUNNER_TEMP/pandoc.tar.gz" | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/pandoc.tar.gz" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/pandoc-3.7.0.2/bin" >> "$GITHUB_PATH"
+          curl -fL --retry 3 https://github.com/w3c/epubcheck/releases/download/v5.3.0/epubcheck-5.3.0.zip -o "$RUNNER_TEMP/epubcheck.zip"
+          echo "6c07e68584b2e2ce2f89fe06e1246dfead3eb36b46b340e7d93524f29dcff6c5  $RUNNER_TEMP/epubcheck.zip" | sha256sum --check
+          unzip -q "$RUNNER_TEMP/epubcheck.zip" -d "$RUNNER_TEMP"
+          echo "EPUBCHECK_JAR=$RUNNER_TEMP/epubcheck-5.3.0/epubcheck.jar" >> "$GITHUB_ENV"
+          echo "EPUBCHECK_JAVA=$JAVA_HOME_17_X64/bin/java" >> "$GITHUB_ENV"
+      - name: Test content checks with deliberately broken books
+        run: make test-check
+      - name: Build and run official EPUBCheck with warnings as failures
+        run: make check-strict html
+      - name: Verify repeated builds are byte-for-byte identical
+        shell: bash
+        run: |
+          set -euo pipefail
+          sha256sum dist/*.epub dist/*.html > "$RUNNER_TEMP/books.sha256"
+          make all
+          sha256sum --check "$RUNNER_TEMP/books.sha256"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: validated-reading-editions
+          path: |
+            dist/*.epub
+            dist/*.html
+          if-no-files-found: error

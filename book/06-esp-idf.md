@@ -48,6 +48,8 @@
 
 ## 6.3 一个最小 ESP-IDF 项目
 
+仓库的 `examples/00-hello/` 是这一节的完整可构建工程，包含下面的 CMake 和源码。它不配置任何外接 GPIO，只输出版本信息和五次心跳；初学时先完成这个零接线实验，再进入第 7 章。以下代码块用于解释各文件职责，复制工程时以仓库完整文件为准。
+
 ```text
 hello-idf/
 ├── CMakeLists.txt
@@ -73,7 +75,7 @@ project(hello_idf)
 idf_component_register(
     SRCS "app_main.c"
     INCLUDE_DIRS "."
-    REQUIRES esp_driver_gpio
+    PRIV_REQUIRES esp_system
 )
 ```
 
@@ -100,7 +102,7 @@ ESP-IDF 的 **component** 很像一个带显式依赖的内部库。一个规范
 
 - **CMake** 决定“编译哪些源码、依赖哪些组件、如何生成目标”。
 - **Kconfig** 定义“用户可以配置哪些选项、选项类型、默认值与依赖关系”。
-- **sdkconfig** 是某个构建目录最终解析出的配置快照。
+- **sdkconfig** 保存最终解析出的配置，默认位于项目根目录；通过 CMake 的 `SDKCONFIG` 参数可以放到独立位置。构建目录中的 `config/sdkconfig.h` 是供 C/C++ 使用的派生文件。
 
 例如给实验增加一组引脚选项。这里特意用 `-1` 表示“尚未选择”，不提供任何看似方便但可能占用板载外设的默认 GPIO：
 
@@ -170,6 +172,8 @@ endmenu
 gpio_set_level(CONFIG_LAB_LED_GPIO, 1);
 ```
 
+配置文件还有一个容易踩的坑：`sdkconfig.defaults` 只为尚未确定的选项提供默认值，不会自动覆盖现有 `sdkconfig`。改了 defaults 后若效果没变，先看最终配置，不要反复烧录同一份旧参数。本仓库批量编译脚本给每个工程使用独立配置，避免实验之间串用选项。
+
 推荐的版本控制策略是：
 
 - 提交 `sdkconfig.defaults`，它表达项目意图。
@@ -232,11 +236,14 @@ static void heartbeat_task(void *arg)
 
 void app_main(void)
 {
-    xTaskCreate(heartbeat_task, "heartbeat", 3072, NULL, 5, NULL);
+    BaseType_t result = xTaskCreate(heartbeat_task, "heartbeat", 3072, NULL, 5, NULL);
+    configASSERT(result == pdPASS);
 }
 ```
 
 `vTaskDelay()` 是让当前任务阻塞，把 CPU 交给其他任务；忙等循环则会白白消耗 CPU，并可能触发看门狗。栈大小在 ESP-IDF FreeRTOS API 中按**字节**理解，不要机械套用其他 FreeRTOS 移植版按 word 计数的经验。优先级越大越先运行，但“所有任务都设高优先级”只会制造饥饿。
+
+这段任务片段还需包含 `stdbool.h`、`esp_log.h`、`freertos/FreeRTOS.h` 和 `freertos/task.h`。创建任务会消耗栈和控制块内存，所以必须检查返回值；否则内存不足时程序可能继续运行，却一直等不到该任务发出的事件。
 
 适合任务的场景是持续拥有一个状态机或需要阻塞等待，例如网络连接、音频处理。一次很短的状态更新通常无需单独建任务。
 
